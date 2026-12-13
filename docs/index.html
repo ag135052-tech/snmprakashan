@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#4f46e5">
+  <title>SNM Prakashan | Book Inventory</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">SNM Prakashan</div>
+    <nav>
+      <a href="#dashboard" data-nav="dashboard">▦ Dashboard</a>
+      <a href="#books" data-nav="books">▤ Books Inventory</a>
+      <a href="#add" data-nav="add">＋ Add Book</a>
+      <a href="#purchase" data-nav="purchase">＋ Purchase</a>
+      <a href="#sell" data-nav="sell">− Sell</a>
+    </nav>
+  </aside>
+  <main class="main">
+    <header>
+      <div><span class="eyebrow">BOOK INVENTORY</span><h1 id="page-title">Dashboard</h1></div>
+      <a class="btn primary" href="#add">＋ Add New Book</a>
+    </header>
+    <div id="flash" class="flash" hidden></div>
+    <section id="app"></section>
+    <footer>SNM Prakashan · Browser-based inventory</footer>
+  </main>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
