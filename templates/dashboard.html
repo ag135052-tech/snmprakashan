@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block heading %}Dashboard{% endblock %}{% block content %}
+<p class="subtitle">Here’s an overview of your book inventory.</p>
+<section class="stats"><div class="stat"><div class="statlabel">Book Titles</div><div class="number">{{ total_titles }}</div><span class="hint">Unique titles in catalog</span></div>
+<div class="stat"><div class="statlabel">Total Stock Units</div><div class="number">{{ total_stock }}</div><span class="hint">Units currently available</span></div>
+<div class="stat warning"><div class="statlabel">Low Stock Alerts</div><div class="number">{{ low }}</div><span class="hint">Books with 5 or fewer units</span></div>
+<div class="stat"><div class="statlabel">Inventory Value</div><div class="number">₹{{ "%.2f"|format(inventory_value) }}</div><span class="hint">Estimated stock value</span></div></section>
+<section class="panel"><div class="panelhead"><div><h2>Recently Added Books</h2><p>Latest entries in your catalog</p></div><a href="{{ url_for('books') }}" class="textlink">View all →</a></div>
+<div class="tablewrap"><table><thead><tr><th>Book</th><th>Category</th><th>Stock</th><th>Unit Price</th><th>Status</th></tr></thead><tbody>
+{% for b in books %}<tr><td><strong>{{ b.title }}</strong><small>{{ b.author }} · ISBN {{ b.isbn or '—' }}</small></td><td>{{ b.category }}</td><td>{{ b.quantity }}</td><td>₹{{ "%.2f"|format(b.price) }}</td><td>{% if b.quantity<=5 %}<span class="pill low">Low stock</span>{% else %}<span class="pill good">In stock</span>{% endif %}</td></tr>{% else %}<tr><td colspan="5">No books yet.</td></tr>{% endfor %}</tbody></table></div></section>{% endblock %}

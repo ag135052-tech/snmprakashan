@@ -1,0 +1,113 @@
+{% extends "base.html" %}{% block heading %}{{ 'Edit Book' if book else 'Add New Book' }}{% endblock %}{% block content %}
+<p class="subtitle">Enter book details and stock information.</p>
+<section class="panel scannerpanel">
+  <div>
+    <h2>Barcode Scanner</h2>
+    <p>Use a USB/Bluetooth scanner or scan with your camera.</p>
+  </div>
+  <button type="button" class="btn primary" id="start-camera">Scan with camera</button>
+  <button type="button" class="btn" id="stop-camera" hidden>Stop camera</button>
+  <div id="camera-reader" hidden></div>
+  <p class="scannerstatus" id="scanner-status">Ready for HID scanner input or camera scan.</p>
+</section>
+<section class="panel formpanel"><form method="post" class="bookform">
+<label>Book Title *<input required name="title" value="{{ book.title if book else '' }}" placeholder="e.g. Introduction to Python"></label>
+<label>Author *<input required name="author" value="{{ book.author if book else '' }}" placeholder="Author name"></label>
+<label>Category<input name="category" value="{{ book.category if book else 'General' }}" placeholder="e.g. Programming"></label>
+<label>ISBN<input id="isbn" name="isbn" value="{{ book.isbn if book else '' }}" placeholder="ISBN number"></label>
+<label>Quantity<input type="number" min="0" required name="quantity" value="{{ book.quantity if book else 0 }}"></label>
+<label>Unit Price (₹)<input type="number" min="0" step="0.01" required name="price" value="{{ book.price if book else 0 }}"></label>
+<label class="wide">Supplier<input name="supplier" value="{{ book.supplier if book else '' }}" placeholder="Supplier / publisher"></label>
+<div class="formactions"><a class="btn" href="{{ url_for('books') }}">Cancel</a><button class="btn primary" type="submit">Save Book</button></div></form></section>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+(() => {
+  const isbnInput = document.getElementById('isbn');
+  const status = document.getElementById('scanner-status');
+  const reader = document.getElementById('camera-reader');
+  const startButton = document.getElementById('start-camera');
+  const stopButton = document.getElementById('stop-camera');
+  let cameraScanner = null;
+
+  function normalizeCode(code) {
+    return code.replace(/[^0-9Xx]/g, '').toUpperCase();
+  }
+
+  async function applyCode(code) {
+    const value = normalizeCode(code);
+    if (!/^(97[89]\d{10}|\d{9}[\dX])$/.test(value)) {
+      status.textContent = 'Scanned barcode was not a valid ISBN-10 or ISBN-13.';
+      return;
+    }
+    isbnInput.value = value;
+    status.textContent = `ISBN ${value} scanned.`;
+
+    if ({{ 'false' if book else 'true' }}) {
+      try {
+        const response = await fetch(`/api/books/by-isbn/${encodeURIComponent(value)}`);
+        if (response.ok) {
+          const book = await response.json();
+          status.innerHTML = `This ISBN already exists: <a href="/books/${book.id}/edit">${book.title}</a>`;
+        }
+      } catch (_) {}
+    }
+  }
+
+  startButton.addEventListener('click', async () => {
+    if (!window.Html5Qrcode) {
+      status.textContent = 'Camera scanner library could not load.';
+      return;
+    }
+    reader.hidden = false;
+    startButton.hidden = true;
+    stopButton.hidden = false;
+    status.textContent = 'Opening camera...';
+    cameraScanner = new Html5Qrcode('camera-reader');
+    try {
+      await cameraScanner.start(
+        { facingMode: 'environment' },
+        { fps: 10, qrbox: { width: 280, height: 180 }, formatsToSupport: [Html5QrcodeSupportedFormats.EAN_13, Html5QrcodeSupportedFormats.EAN_8] },
+        async decodedText => {
+          await applyCode(decodedText);
+          stopCamera();
+        }
+      );
+      status.textContent = 'Camera active. Point it at a book barcode.';
+    } catch (error) {
+      status.textContent = 'Could not access the camera. Check browser camera permission.';
+      stopCamera();
+    }
+  });
+
+  async function stopCamera() {
+    if (cameraScanner) {
+      try { await cameraScanner.stop(); } catch (_) {}
+      cameraScanner.clear();
+      cameraScanner = null;
+    }
+    reader.hidden = true;
+    startButton.hidden = false;
+    stopButton.hidden = true;
+  }
+  stopButton.addEventListener('click', stopCamera);
+
+  let hidBuffer = '';
+  let hidLastTime = 0;
+  document.addEventListener('keydown', event => {
+    if (event.target.tagName === 'INPUT' && event.target !== isbnInput) return;
+    if (event.key === 'Enter' && hidBuffer.length >= 10) {
+      event.preventDefault();
+      applyCode(hidBuffer);
+      hidBuffer = '';
+      return;
+    }
+    if (/^[0-9Xx]$/.test(event.key)) {
+      const now = Date.now();
+      if (now - hidLastTime > 80) hidBuffer = '';
+      hidBuffer += event.key;
+      hidLastTime = now;
+    }
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block heading %}{{ heading }}{% endblock %}
+{% block content %}
+<p class="subtitle">Scan a barcode with the camera or a USB/Bluetooth HID scanner.</p>
+<section class="panel barcode-stock-page">
+  <div class="manual-entry">
+    <h2>Manual Entry</h2>
+    <form method="post" action="{{ url_for('stock_update_by_barcode') }}" class="manual-stock-form">
+      <input type="hidden" name="action" value="{{ action }}">
+      <label>Book
+        <select name="isbn" id="manual-isbn" required>
+          <option value="">Select a book</option>
+          {% for book in books %}
+          <option value="{{ book.isbn }}" {% if not book.isbn %}disabled{% endif %}>
+            {{ book.title }}{% if book.isbn %} — {{ book.isbn }}{% endif %} (Stock: {{ book.quantity }})
+          </option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Quantity
+        <input type="number" name="amount" min="1" value="1" required>
+      </label>
+      {% if action == "purchase" %}
+      <button type="submit" class="btn primary">Purchase Stock</button>
+      {% else %}
+      <button type="submit" class="btn sell">Sell Stock</button>
+      {% endif %}
+    </form>
+  </div>
+  <hr class="section-divider">
+  <h2>Barcode Entry</h2>
+  <div class="barcode-actions">
+    <button type="button" class="btn primary" id="start-camera">Scan with camera</button>
+    <button type="button" class="btn" id="stop-camera" hidden>Stop camera</button>
+  </div>
+  <div id="camera-reader" hidden></div>
+  <p class="scanner-status" id="scanner-status">Waiting for barcode scan.</p>
+  <form id="stock-form" method="post" action="{{ url_for('stock_update_by_barcode') }}" hidden>
+    <input type="hidden" name="isbn" id="barcode-isbn">
+    <input type="hidden" name="action" value="{{ action }}">
+    <label>Book<input id="scanned-book" readonly></label>
+    <label>Quantity<input type="number" name="amount" min="1" value="1" required></label>
+    {% if action == "purchase" %}
+    <button type="submit" class="btn primary">Purchase Stock</button>
+    {% else %}
+    <button type="submit" class="btn sell">Sell Stock</button>
+    {% endif %}
+  </form>
+</section>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+(() => {
+  const status = document.getElementById('scanner-status');
+  const reader = document.getElementById('camera-reader');
+  const startButton = document.getElementById('start-camera');
+  const stopButton = document.getElementById('stop-camera');
+  const form = document.getElementById('stock-form');
+  const isbnInput = document.getElementById('barcode-isbn');
+  const bookInput = document.getElementById('scanned-book');
+  let cameraScanner = null;
+
+  function normalize(code) {
+    return code.replace(/[^0-9Xx]/g, '').toUpperCase();
+  }
+
+  async function applyCode(code) {
+    const isbn = normalize(code);
+    if (!/^(97[89]\d{10}|\d{9}[\dX])$/.test(isbn)) {
+      status.textContent = 'Scanned barcode was not a valid ISBN-10 or ISBN-13.';
+      form.hidden = true;
+      return;
+    }
+    try {
+      const response = await fetch(`/api/books/by-isbn/${encodeURIComponent(isbn)}`);
+      if (!response.ok) {
+        status.textContent = `No book found for ISBN ${isbn}.`;
+        form.hidden = true;
+        return;
+      }
+      const book = await response.json();
+      isbnInput.value = isbn;
+      bookInput.value = `${book.title} — Stock: ${book.quantity}`;
+      status.textContent = `Scanned ISBN ${isbn}.`;
+      form.hidden = false;
+    } catch (_) {
+      status.textContent = 'Could not look up the scanned ISBN.';
+      form.hidden = true;
+    }
+  }
+
+  async function stopCamera() {
+    if (cameraScanner) {
+      try { await cameraScanner.stop(); } catch (_) {}
+      cameraScanner.clear();
+      cameraScanner = null;
+    }
+    reader.hidden = true;
+    startButton.hidden = false;
+    stopButton.hidden = true;
+  }
+
+  startButton.addEventListener('click', async () => {
+    if (!window.Html5Qrcode) {
+      status.textContent = 'Camera scanner library could not load.';
+      return;
+    }
+    reader.hidden = false;
+    startButton.hidden = true;
+    stopButton.hidden = false;
+    cameraScanner = new Html5Qrcode('camera-reader');
+    try {
+      await cameraScanner.start(
+        { facingMode: 'environment' },
+        { fps: 10, qrbox: { width: 280, height: 180 }, formatsToSupport: [Html5QrcodeSupportedFormats.EAN_13, Html5QrcodeSupportedFormats.EAN_8] },
+        async decodedText => {
+          await applyCode(decodedText);
+          stopCamera();
+        }
+      );
+      status.textContent = 'Camera active. Point it at a book barcode.';
+    } catch (_) {
+      status.textContent = 'Could not access the camera. Check browser camera permission.';
+      stopCamera();
+    }
+  });
+  stopButton.addEventListener('click', stopCamera);
+
+  let buffer = '';
+  let lastTime = 0;
+  document.addEventListener('keydown', event => {
+    if (event.target.tagName === 'INPUT' && event.target.id !== 'camera-reader') return;
+    if (event.key === 'Enter' && buffer.length >= 10) {
+      event.preventDefault();
+      applyCode(buffer);
+      buffer = '';
+      return;
+    }
+    if (/^[0-9Xx]$/.test(event.key)) {
+      const now = Date.now();
+      if (now - lastTime > 80) buffer = '';
+      buffer += event.key;
+      lastTime = now;
+    }
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block heading %}Books Inventory{% endblock %}
+{% block content %}
+<p class="subtitle">Manage your catalog, quantities, and stock movements.</p>
+<section class="panel">
+  <div class="panelhead">
+    <div><h2>All Books</h2><p>{{ books|length }} result(s)</p></div>
+    <form class="search" method="get">
+      <input id="book-search" name="q" value="{{ q }}" placeholder="Search title, author, ISBN…">
+      <button class="btn">Search</button>
+    </form>
+  </div>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Book details</th><th>Category</th><th>Supplier</th><th>Stock</th><th>Price</th><th>Stock movement</th><th>Actions</th></tr></thead>
+      <tbody>
+      {% for b in books %}
+        <tr>
+          <td><strong>{{ b.title }}</strong><small>{{ b.author }} · ISBN {{ b.isbn or '—' }}</small></td>
+          <td>{{ b.category }}</td><td>{{ b.supplier or '—' }}</td>
+          <td>{% if b.quantity <= 5 %}<span class="pill low">{{ b.quantity }} · Low</span>{% else %}<span class="pill good">{{ b.quantity }}</span>{% endif %}</td>
+          <td>₹{{ "%.2f"|format(b.price) }}</td>
+          <td><form class="movement" method="post" action="{{ url_for('stock_update', book_id=b.id) }}"><input name="amount" type="number" min="1" value="1" aria-label="Quantity"><button name="action" value="in" title="Stock in">+</button><button name="action" value="out" title="Stock out">−</button></form></td>
+          <td class="actions"><a href="{{ url_for('edit_book', book_id=b.id) }}">Edit</a><form method="post" action="{{ url_for('delete_book', book_id=b.id) }}" onsubmit="return confirm('Delete this book?')"><button class="dangerlink">Delete</button></form></td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="empty">No books found. Add your first book.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

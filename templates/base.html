@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BookStock | Inventory</title><link rel="stylesheet" href="{{ url_for('static',filename='style.css') }}"></head>
+<body><aside class="sidebar"><div class="brand">📚 BookStock</div><nav>
+<a href="{{ url_for('dashboard') }}">▦ Dashboard</a><a href="{{ url_for('books') }}">▤ Books Inventory</a><a href="{{ url_for('add_book') }}">＋ Add Book</a><a href="{{ url_for('purchase_page') }}">＋ Purchase</a><a href="{{ url_for('sell_page') }}">− Sell</a>
+</nav><div class="sidefoot">Inventory management<br><small>Local workspace</small></div></aside>
+<main class="main"><header><div><span class="eyebrow">BOOK INVENTORY</span><h1>{% block heading %}Dashboard{% endblock %}</h1></div><a class="btn primary" href="{{ url_for('add_book') }}">＋ Add New Book</a></header>
+{% with messages=get_flashed_messages() %}{% if messages %}<div class="flash">{% for m in messages %}{{ m }}{% endfor %}</div>{% endif %}{% endwith %}
+{% block content %}{% endblock %}<footer>BookStock Inventory System · Flask + SQLite</footer></main>
+<script>
+(() => {
+  const searchInput = document.getElementById('book-search');
+  if (!searchInput || document.getElementById('barcode-stock')) return;
+  let buffer = '';
+  let lastTime = 0;
+  document.addEventListener('keydown', event => {
+    if (event.target !== document.body && event.target !== searchInput) return;
+    if (event.key === 'Enter' && buffer.length >= 10) {
+      event.preventDefault();
+      searchInput.value = buffer;
+      searchInput.form.submit();
+      buffer = '';
+      return;
+    }
+    if (/^[0-9Xx]$/.test(event.key)) {
+      const now = Date.now();
+      if (now - lastTime > 80) buffer = '';
+      buffer += event.key;
+      lastTime = now;
+    }
+  });
+})();
+</script>
+</body></html>
