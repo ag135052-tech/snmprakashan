@@ -1,4 +1,6 @@
 const STORAGE_KEY = "snm-prakashan-books";
+const USERS_KEY = "snm-prakashan-users";
+const SESSION_KEY = "snm-prakashan-session";
 const app = document.getElementById("app");
 const title = document.getElementById("page-title");
 const flash = document.getElementById("flash");
@@ -24,6 +26,115 @@ function normalizeISBN(value) { return String(value || "").replace(/[^0-9Xx]/g,"
 function validISBN(value) { return /^(97[89]\d{10}|\d{9}[\dX])$/.test(normalizeISBN(value)); }
 function findByISBN(value) { value = normalizeISBN(value); return books.find(book => normalizeISBN(book.isbn) === value); }
 function notify(message) { flash.textContent = message; flash.hidden = false; setTimeout(() => flash.hidden = true, 3500); }
+
+function getUsers() {
+  try {
+    const users = JSON.parse(localStorage.getItem(USERS_KEY));
+    return Array.isArray(users) ? users : [];
+  } catch (_) { return []; }
+}
+
+function getSession() {
+  try { return JSON.parse(localStorage.getItem(SESSION_KEY)); }
+  catch (_) { return null; }
+}
+
+async function hashPassword(password, salt) {
+  const encoder = new TextEncoder();
+  const baseKey = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({
+    name: "PBKDF2",
+    salt: encoder.encode(salt),
+    iterations: 100000,
+    hash: "SHA-256"
+  }, baseKey, 256);
+  return Array.from(new Uint8Array(bits), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function showAuth(mode) {
+  document.body.classList.add("auth-mode");
+  const isRegister = mode === "register";
+  app.innerHTML = `
+    <div class="auth-page">
+      <section class="auth-card">
+        <span class="eyebrow">SNM PRAKASHAN</span>
+        <h1>${isRegister ? "Create Account" : "Welcome Back"}</h1>
+        <p class="subtitle">${isRegister ? "Register to manage the book inventory." : "Sign in to manage the book inventory."}</p>
+        <form id="auth-form" class="auth-form">
+          ${isRegister ? `<label>Full Name<input name="name" autocomplete="name" required></label>` : ""}
+          <label>Email<input name="email" type="email" autocomplete="email" required></label>
+          <label>Password<input name="password" type="password" autocomplete="${isRegister ? "new-password" : "current-password"}" minlength="6" required></label>
+          ${isRegister ? `<label>Confirm Password<input name="confirm" type="password" autocomplete="new-password" minlength="6" required></label>` : ""}
+          <div id="auth-error" class="auth-error" hidden></div>
+          <button class="btn primary" type="submit">${isRegister ? "Register" : "Login"}</button>
+        </form>
+        <p class="auth-switch">${isRegister ? "Already have an account?" : "New user?"}
+          <a href="#${isRegister ? "login" : "register"}">${isRegister ? "Login" : "Register"}</a>
+        </p>
+      </section>
+    </div>`;
+  document.title = `${isRegister ? "Register" : "Login"} | SNM Prakashan`;
+
+  document.getElementById("auth-form").addEventListener("submit", async event => {
+    event.preventEvent?.();
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(event.currentTarget));
+    const error = document.getElementById("auth-error");
+    error.hidden = true;
+
+    if (isRegister) {
+      if (data.password !== data.confirm) {
+        error.textContent = "Passwords do not match.";
+        error.hidden = false;
+        return;
+      }
+      const users = getUsers();
+      const email = data.email.trim().toLowerCase();
+      if (users.some(user => user.email === email)) {
+        error.textContent = "An account with this email already exists.";
+        error.hidden = false;
+        return;
+      }
+      const salt = `${Date.now()}-${email}`;
+      const passwordHash = await hashPassword(data.password, salt);
+      users.push({name:data.name.trim(),email,passwordHash,salt});
+      localStorage.setItem(USERS_KEY, JSON.stringify(users));
+      localStorage.setItem(SESSION_KEY, JSON.stringify({name:data.name.trim(),email}));
+      location.hash = "#dashboard";
+      return;
+    }
+
+    const email = data.email.trim().toLowerCase();
+    const user = getUsers().find(item => item.email === email);
+    if (!user || await hashPassword(data.password, user.salt) !== user.passwordHash) {
+      error.textContent = "Invalid email or password.";
+      error.hidden = false;
+      return;
+    }
+    localStorage.setItem(SESSION_KEY, JSON.stringify({name:user.name,email:user.email}));
+    location.hash = "#dashboard";
+  });
+}
+
+function showInventoryLayout() {
+  document.body.classList.remove("auth-mode");
+  document.title = "SNM Prakashan | Book Inventory";
+  const session = getSession();
+  if (session) {
+    const header = document.querySelector("header");
+    let account = header.querySelector(".account-actions");
+    if (!account) {
+      account = document.createElement("div");
+      account.className = "account-actions";
+      header.insertBefore(account, header.querySelector(".btn.primary"));
+    }
+    account.innerHTML = `<span>${escapeHtml(session.name)}</span><button type="button" class="logout-button" id="logout">Logout</button>`;
+    document.getElementById("logout").addEventListener("click", () => {
+      localStorage.removeItem(SESSION_KEY);
+      location.hash = "#login";
+    });
+  }
+}
 
 function dashboard() {
   title.textContent = "Dashboard";
@@ -163,8 +274,17 @@ function stockAction(action,isbn,amount) {
 }
 
 function route() {
-  document.querySelectorAll("[data-nav]").forEach(link=>link.classList.toggle("active",link.dataset.nav===location.hash.slice(1).split("/")[0]));
   const [page,id]=location.hash.slice(1).split("/");
+  if(page==="login"||page==="register"){
+    showAuth(page);
+    return;
+  }
+  if(!getSession()){
+    location.hash="#login";
+    return;
+  }
+  showInventoryLayout();
+  document.querySelectorAll("[data-nav]").forEach(link=>link.classList.toggle("active",link.dataset.nav===location.hash.slice(1).split("/")[0]));
   if(page==="books")booksPage();
   else if(page==="add")formPage();
   else if(page==="edit")formPage(id);
